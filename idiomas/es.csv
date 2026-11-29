@@ -572,6 +572,10 @@ instalar.quitar_tambien_servicio_indice_instantan,"¿Quitar también el servicio
 Windows va a pedir permiso de administrador.",,
 instalar.rayo_desinstalo,Rayo se desinstaló.,,
 instalar.rayo_sigue_abierto,Rayo sigue abierto y no se pudo cerrar. Ciérralo y vuelve a intentar.,,
+instalar.ya_hay_version_mas_nueva,"Ya está instalada una versión más nueva de Rayo ({instalada}) que esta ({esta}). Abre Rayo desde el menú Inicio; si quieres esta versión, desinstala primero la otra.",,"{instalada} = la versión instalada; {esta} = la versión de este archivo"
+instancia.version_anterior_abierta,"Hay una versión anterior de Rayo abierta (quizás en segundo plano, junto al reloj). ¿Cerrarla y abrir esta versión ({esta})?
+
+Si está copiando o moviendo algo, se detiene.",,{esta} = la versión que se está abriendo
 lista.ajustar_columna,Arrastra para cambiar el ancho · doble clic: ancho original,,
 lista.buscando,Buscando…,,
 lista.cambia_extension,Cambia la extensión: {antes} → {despues},,Al renombrar · {antes} y {despues} = extensiones como «.pdf» o «sin extensión»

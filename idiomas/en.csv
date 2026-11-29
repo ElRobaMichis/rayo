@@ -578,6 +578,12 @@ Windows will ask for administrator permission.","¿Quitar también el servicio d
 Windows va a pedir permiso de administrador.",
 instalar.rayo_desinstalo,Rayo was uninstalled.,Rayo se desinstaló.,
 instalar.rayo_sigue_abierto,Rayo is still open and couldn’t be closed. Close it and try again.,Rayo sigue abierto y no se pudo cerrar. Ciérralo y vuelve a intentar.,
+instalar.ya_hay_version_mas_nueva,"A newer version of Rayo ({instalada}) is already installed than this one ({esta}). Open Rayo from the Start menu; if you want this version, uninstall the other one first.","Ya está instalada una versión más nueva de Rayo ({instalada}) que esta ({esta}). Abre Rayo desde el menú Inicio; si quieres esta versión, desinstala primero la otra.","{instalada} = la versión instalada; {esta} = la versión de este archivo"
+instancia.version_anterior_abierta,"An older version of Rayo is open (maybe in the background, next to the clock). Close it and open this version ({esta})?
+
+If it is copying or moving something, that will stop.","Hay una versión anterior de Rayo abierta (quizás en segundo plano, junto al reloj). ¿Cerrarla y abrir esta versión ({esta})?
+
+Si está copiando o moviendo algo, se detiene.",{esta} = la versión que se está abriendo
 lista.ajustar_columna,Drag to resize · double-click: original width,Arrastra para cambiar el ancho · doble clic: ancho original,
 lista.buscando,Searching…,Buscando…,
 lista.cambia_extension,Changes the extension: {antes} → {despues},Cambia la extensión: {antes} → {despues},Al renombrar · {antes} y {despues} = extensiones como «.pdf» o «sin extensión»

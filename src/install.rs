@@ -59,6 +59,36 @@ pub fn app_exe() -> PathBuf {
     if is_installed() { installed_exe() } else { std::env::current_exe().unwrap_or_default() }
 }
 
+/// "0.6.0" → (0, 6, 0). Lo que no se entiende cuenta como 0 (más viejo que cualquiera).
+pub fn parse_version(s: &str) -> (u32, u32, u32) {
+    let mut n = s.trim().split('.').map(|p| p.chars().take_while(char::is_ascii_digit).collect::<String>().parse::<u32>().unwrap_or(0));
+    (n.next().unwrap_or(0), n.next().unwrap_or(0), n.next().unwrap_or(0))
+}
+
+/// La versión de este .exe.
+pub fn this_version() -> (u32, u32, u32) {
+    parse_version(env!("CARGO_PKG_VERSION"))
+}
+
+/// La versión del Rayo instalado, tal como quedó en "Aplicaciones instaladas" al instalarlo.
+pub fn installed_version() -> Option<String> {
+    if !is_installed() {
+        return None;
+    }
+    let (s, n) = (wide(uninstall_key()), wide("DisplayVersion"));
+    let mut buf = vec![0u16; 64];
+    let mut len = (buf.len() * 2) as u32;
+    unsafe { RegGetValueW(HKEY_CURRENT_USER, PCWSTR(s.as_ptr()), PCWSTR(n.as_ptr()), RRF_RT_REG_SZ, None, Some(buf.as_mut_ptr() as *mut _), Some(&mut len)) }.ok().ok()?;
+    let units = (len as usize / 2).saturating_sub(1);
+    Some(String::from_utf16_lossy(&buf[..units]))
+}
+
+/// ¿Esta es una copia suelta (la descargada, una vieja en Descargas) y el Rayo instalado es más nuevo?
+/// Entonces hay que abrir el instalado: si no, abrir un acceso directo viejo "vuelve" a la versión anterior.
+pub fn newer_installed() -> bool {
+    !is_installed_copy() && installed_version().is_some_and(|v| parse_version(&v) > this_version())
+}
+
 /// ¿Esta copia puede tocar el registro (explorador predeterminado, inicio con Windows)?
 /// Una copia suelta no debe "robarle" esas rutas al Rayo instalado.
 pub fn owns_registrations() -> bool {
@@ -103,6 +133,11 @@ fn create_shortcut(target: &Path, at: &Path) -> Result<(), String> {
 pub fn install() -> Result<PathBuf, String> {
     let src = std::env::current_exe().map_err(|e| e.to_string())?;
     let dest = installed_exe();
+    // Nunca "actualizar" a una versión anterior (p. ej. desde un rayo.exe viejo que quedó en Descargas).
+    if newer_installed() {
+        let instalada = installed_version().unwrap_or_default();
+        return Err(tf!("instalar.ya_hay_version_mas_nueva", instalada = instalada, esta = env!("CARGO_PKG_VERSION")));
+    }
     std::fs::create_dir_all(install_dir()).map_err(|e| tf!("instalar.no_pudo_crear_carpeta", error = e))?;
     if !same_file(&src, &dest) {
         // El instalado puede estar terminando de cerrarse: se reintenta un momento.
@@ -136,6 +171,11 @@ pub fn install() -> Result<PathBuf, String> {
     set_dword(key, "NoRepair", 1)?;
     set_dword(key, "EstimatedSize", size_kb)?;
     Ok(dest)
+}
+
+/// Abre el Rayo instalado con los mismos argumentos (la carpeta o archivo a abrir) en lugar de esta copia.
+pub fn open_installed_instead(args: &[String]) -> Result<(), String> {
+    std::process::Command::new(installed_exe()).args(args.iter().skip(1)).spawn().map(|_| ()).map_err(|e| e.to_string())
 }
 
 /// Abre el Rayo instalado y espera a que este proceso termine antes de tomar el control.
@@ -228,4 +268,20 @@ pub fn uninstall() -> i32 {
         tell(t!("instalar.rayo_desinstalo"));
     }
     0
+}
+
+#[cfg(test)]
+mod tests {
+    use super::parse_version;
+
+    #[test]
+    fn versions_compare_by_number() {
+        assert_eq!(parse_version("0.6.0"), (0, 6, 0));
+        assert!(parse_version("0.10.0") > parse_version("0.9.3"));
+        assert!(parse_version("1.0") > parse_version("0.99.99"));
+        assert!(parse_version("0.6.1-beta") > parse_version("0.6.0"));
+        // Lo que no se entiende (o una versión vieja sin número) cuenta como la más vieja.
+        assert_eq!(parse_version(""), (0, 0, 0));
+        assert!(parse_version("basura") < parse_version("0.2.2"));
+    }
 }

@@ -55,6 +55,18 @@ const WM_TRAY: u32 = WM_APP + 7;
 const WM_QUIT_REQ: u32 = WM_APP + 8;
 /// Mostrar (1) o quitar (0) el ícono de la bandeja.
 const WM_TRAY_SET: u32 = WM_APP + 9;
+/// Una versión más nueva de Rayo pide el lugar: este se cierra (responde 1) si no está copiando nada.
+const WM_YIELD_REQ: u32 = WM_APP + 10;
+/// El título de la ventana oculta lleva la versión ("Rayo 0.6.1"); hasta la 0.6.0 era solo "Rayo".
+const TITLE_PREFIX: &str = "Rayo ";
+
+/// ¿Hay algo que no conviene cortar (copias, movimientos)? Lo responde la app.
+static BUSY: OnceLock<Box<dyn Fn() -> bool + Send + Sync>> = OnceLock::new();
+
+/// La app dice cómo saber si está ocupada (para no cerrarse a mitad de una copia).
+pub fn set_busy_check(f: impl Fn() -> bool + Send + Sync + 'static) {
+    let _ = BUSY.set(Box::new(f));
+}
 
 /// Mensajes de otras instancias: la ruta a abrir (vacía = solo enfocar).
 static INBOX: OnceLock<(Sender<String>, Receiver<String>)> = OnceLock::new();
@@ -91,6 +103,11 @@ pub fn claim(path_arg: Option<&str>) -> bool {
         // La otra instancia puede estar arrancando: esperar a que cree su ventana.
         for _ in 0..40 {
             if let Some(target) = find_running() {
+                // Una versión anterior abierta (en segundo plano, o con el inicio de Windows) haría
+                // que esta, más nueva, nunca se vea: se le pide que se cierre y esta toma su lugar.
+                if running_version(target) < crate::install::this_version() && replace_older(target) {
+                    return true;
+                }
                 let mut pid = 0u32;
                 GetWindowThreadProcessId(target, Some(&mut pid));
                 let _ = AllowSetForegroundWindow(pid);
@@ -104,6 +121,32 @@ pub fn claim(path_arg: Option<&str>) -> bool {
         // No respondió: mejor abrir otra ventana que no abrir nada.
         true
     }
+}
+
+/// La versión del Rayo dueño de esa ventana (0.0.0 si es de antes de que la dijera).
+fn running_version(h: HWND) -> (u32, u32, u32) {
+    let mut buf = [0u16; 64];
+    let n = unsafe { GetWindowTextW(h, &mut buf) }.max(0) as usize;
+    let title = String::from_utf16_lossy(&buf[..n]);
+    title.strip_prefix(TITLE_PREFIX).map(crate::install::parse_version).unwrap_or((0, 0, 0))
+}
+
+/// Cierra el Rayo más viejo que está abierto. Si sabe responder y no está ocupado, se cierra solo;
+/// si no (versiones anteriores, o está copiando), se pregunta. Devuelve `true` si ya se cerró.
+fn replace_older(target: HWND) -> bool {
+    let mut answer = 0usize;
+    let yielded = unsafe { SendMessageTimeoutW(target, WM_YIELD_REQ, WPARAM(0), LPARAM(0), SMTO_ABORTIFHUNG, 2000, Some(&mut answer)) }.0 != 0 && answer == 1;
+    if !yielded {
+        // En el idioma elegido en Rayo (la app todavía no arrancó).
+        crate::i18n::init(crate::ui::config::Config::load().lang.as_deref());
+        let text: Vec<u16> = tf!("instancia.version_anterior_abierta", esta = env!("CARGO_PKG_VERSION")).encode_utf16().chain([0]).collect();
+        let ok = unsafe { MessageBoxW(None, PCWSTR(text.as_ptr()), w!("Rayo"), MB_YESNO | MB_ICONQUESTION | MB_SETFOREGROUND) } == IDYES;
+        if !ok {
+            return false;
+        }
+    }
+    // Al salir guarda la configuración y el índice: esperar a que termine.
+    quit_and_wait(15_000)
 }
 
 /// La ventana principal de este proceso (para que los diálogos de Windows salgan encima de ella).
@@ -247,6 +290,14 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
             request_quit();
             return LRESULT(1);
         }
+        WM_YIELD_REQ => {
+            if BUSY.get().is_some_and(|busy| busy()) {
+                return LRESULT(0);
+            }
+            crate::diag::log("una versión más nueva de Rayo toma el lugar de esta");
+            request_quit();
+            return LRESULT(1);
+        }
         WM_TRAY_SET => {
             tray(hwnd, wp.0 != 0);
             return LRESULT(0);
@@ -337,7 +388,9 @@ pub fn listen(main: HWND, wake: impl Fn() + Send + Sync + 'static) {
             let wc = WNDCLASSW { lpfnWndProc: Some(wndproc), hInstance: inst.into(), lpszClassName: class(), ..Default::default() };
             RegisterClassW(&wc);
             // Ventana oculta (no "solo mensajes"): el menú de la bandeja necesita una ventana que pueda tener el foco.
-            let Ok(hwnd) = CreateWindowExW(WS_EX_TOOLWINDOW, class(), w!("Rayo"), WS_POPUP, 0, 0, 0, 0, None, None, Some(inst.into()), None) else {
+            // El título lleva la versión: así una versión más nueva sabe que puede tomar el lugar.
+            let title: Vec<u16> = format!("{TITLE_PREFIX}{}", env!("CARGO_PKG_VERSION")).encode_utf16().chain([0]).collect();
+            let Ok(hwnd) = CreateWindowExW(WS_EX_TOOLWINDOW, class(), PCWSTR(title.as_ptr()), WS_POPUP, 0, 0, 0, 0, None, None, Some(inst.into()), None) else {
                 return;
             };
             let _ = MSG_HWND.set(hwnd.0 as usize);

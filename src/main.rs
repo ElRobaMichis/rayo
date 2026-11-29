@@ -108,6 +108,11 @@ fn main() -> eframe::Result {
         }
         rayo::instance::START_HIDDEN.store(true, std::sync::atomic::Ordering::Relaxed);
     }
+    // Una copia suelta más vieja que el Rayo instalado (un acceso directo o un ícono de la barra de
+    // tareas que apunta al .exe que se descargó antes): se abre el instalado, no esta versión anterior.
+    if rayo::instance::custom_data_dir().is_none() && rayo::install::newer_installed() && rayo::install::open_installed_instead(&args).is_ok() {
+        return Ok(());
+    }
     // Si ya hay un Rayo abierto, se le pasa la ruta y se termina aquí.
     if !rayo::instance::claim(rayo::instance::path_from_args().as_deref()) {
         return Ok(());

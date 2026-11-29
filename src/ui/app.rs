@@ -339,6 +339,11 @@ impl App {
                 }),
             ))
         };
+        // Una versión más nueva puede pedir el lugar: no cerrarse a mitad de una copia.
+        {
+            let x = xfer.clone();
+            crate::instance::set_busy_check(move || x.active());
+        }
         std::thread::spawn(fsx::archive::clean_temp);
         fsx::shellnew::preload();
         let drives = Arc::new(Mutex::new(fsx::list_drives()));
